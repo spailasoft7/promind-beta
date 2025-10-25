@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Spailã ProjectMind — Planner</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg:#0f172a; --card:#0f172a; --panel:#0b1220; --accent:#38bdf8; --muted:#94a3b8;
+      --card-2:#111827; --text:#e6eef8;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:Inter, system-ui, Arial; background:linear-gradient(180deg,#071024 0%, #081226 60%); color:var(--text);
+      min-height:100vh; display:flex; align-items:flex-start; justify-content:center; padding:28px;
+    }
+    .wrap{width:100%; max-width:960px;}
+    header{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px}
+    header h1{margin:0; font-size:20px; color:var(--accent)}
+    header .nav{
+      display:flex; gap:8px; align-items:center;
+    }
+    button.primary{
+      background:var(--accent); color:#04202a; border:none; padding:10px 14px; border-radius:8px; cursor:pointer;
+      font-weight:700;
+    }
+    .card{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      padding:20px; border-radius:12px; box-shadow: 0 6px 20px rgba(0,0,0,0.45); margin-bottom:14px;
+    }
+    .question{
+      margin-bottom:12px;
+    }
+    .question label{display:block; font-weight:700; margin-bottom:6px}
+    .question small{display:block; color:var(--muted); margin-bottom:6px}
+    textarea, input[type="text"]{
+      width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.04); background:#071127; color:var(--text);
+      resize:vertical; min-height:64px;
+    }
+    .controls{display:flex; gap:8px; margin-top:12px; align-items:center}
+    .muted{color:var(--muted); font-size:13px}
+    .danger{background:#ff6b6b; color:#fff}
+    .success{background:#34d399; color:#04202a}
+    /* small helper */
+    .inline{display:flex; gap:8px; align-items:center}
+    footer{margin-top:10px; text-align:center; color:var(--muted)}
+    /* responsive */
+    @media (max-width:640px){ .wrap{padding:8px} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Spailã ProjectMind 🧠 — Planner</h1>
+      <div class="nav">
+        <button id="toDashboard" class="primary">Open Dashboard</button>
+      </div>
+    </header>
+
+    <div id="formArea" class="card">
+      <p class="muted">Answer the blueprint questions below. All fields are required. You can save to dashboard when done.</p>
+
+      <form id="blueprintForm">
+        <!-- We'll generate the 40 fields by JS -->
+        <div id="questionsContainer"></div>
+
+        <div class="controls">
+          <button type="button" id="saveBtn" class="primary">Save Project</button>
+          <button type="button" id="clearBtn" class="danger">Clear Form</button>
+          <div style="flex:1"></div>
+          <div class="muted" id="statusMsg">Not saved</div>
+        </div>
+      </form>
+    </div>
+
+    <div id="preview" class="card" style="display:none">
+      <h3>Quick Preview</h3>
+      <div id="previewContent" style="white-space:pre-wrap;color:var(--text)"></div>
+    </div>
+
+    <footer>
+      <small>Spailã ProjectMind — offline-first prototype · Data stored locally in browser IndexedDB</small>
+    </footer>
+  </div>
+
+<script>
+/* ---------- IndexedDB helper (small wrapper) ---------- */
+const DB_NAME = 'spaila_projectmind_db';
+const DB_STORE = 'projects_v1';
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const db = req.result;
+      if(!db.objectStoreNames.contains(DB_STORE)){
+        const store = db.createObjectStore(DB_STORE, { keyPath: 'id' });
+        store.createIndex('by_name', 'name', { unique: false });
+        store.createIndex('by_created', 'createdAt', { unique: false });
+      }
+    };
+    req.onsuccess = ()=>resolve(req.result);
+    req.onerror = ()=>reject(req.error);
+  });
+}
+async function idbAdd(project){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    const store = tx.objectStore(DB_STORE);
+    const r = store.add(project);
+    r.onsuccess = ()=>res(r.result);
+    r.onerror = ()=>rej(r.error);
+  });
+}
+async function idbPut(project){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    const store = tx.objectStore(DB_STORE);
+    const r = store.put(project);
+    r.onsuccess = ()=>res(r.result);
+    r.onerror = ()=>rej(r.error);
+  });
+}
+async function idbGetAll(){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(DB_STORE,'readonly');
+    const store = tx.objectStore(DB_STORE);
+    const r = store.getAll();
+    r.onsuccess = ()=>res(r.result);
+    r.onerror = ()=>rej(r.error);
+  });
+}
+async function idbGet(id){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(DB_STORE,'readonly');
+    const store = tx.objectStore(DB_STORE);
+    const r = store.get(id);
+    r.onsuccess = ()=>res(r.result);
+    r.onerror = ()=>rej(r.error);
+  });
+}
+
+/* ---------- Blueprint questions array ---------- */
+const questions = [
+  { key:'name', label:'App Name', desc:"(Insert your app's name here)" },
+  { key:'slogan', label:'Slogan', desc:"(Insert your app’s slogan here)" },
+  { key:'tagline', label:'Tagline', desc:"(Insert your app’s tagline here)" },
+  { key:'overview', label:'Overview', desc:"Brief description of the app, its purpose, and how it will be used." },
+  { key:'features', label:'Key Features', desc:"List the key features of the app." },
+  { key:'problem', label:'What problem does the app solve?', desc:"Define the problem the app addresses." },
+  { key:'audience', label:'Who is the target audience?', desc:"Define the specific user base that will benefit from the app." },
+  { key:'platforms', label:'What platforms will the app be available on?', desc:"iOS, Android, Web, Windows, macOS, etc." },
+  { key:'pricing', label:'Will the app be free, freemium, or paid?', desc:"Describe the app’s pricing model." },
+  { key:'connectivity', label:'Will the app require an internet connection?', desc:"Define if the app will be fully offline-capable or require an internet connection." },
+  { key:'unique', label:'What makes the app unique?', desc:"Define the unique selling points (USPs) of the app." },
+  { key:'ui', label:'What type of UI will the app have?', desc:"Minimalist, material design, or custom UI? Describe the design approach." },
+  { key:'userGoals', label:'What are the user goals in the app?', desc:"What do you want users to achieve when they use the app?" },
+  { key:'auth', label:'Will the app require user authentication?', desc:"Will users need to create an account or sign in?" },
+  { key:'permissions', label:'What permissions does the app require?', desc:"List permissions needed such as location, camera, microphone, etc." },
+  { key:'onboarding', label:'What is the app’s onboarding experience?', desc:"How will users be introduced to the app for the first time?" },
+  { key:'notifications', label:'How will users interact with notifications?', desc:"Will the app send push notifications, and how will users manage them?" },
+  { key:'analytics', label:'What analytics will be used to track user behavior?', desc:"Define which analytics tools will track user activity." },
+  { key:'errors', label:'How will the app handle errors or crashes?', desc:"Define error handling and crash management strategies." },
+  { key:'updates', label:'What is the app’s update and maintenance strategy?', desc:"How will the app be updated, and how often?" },
+  { key:'marketSegment', label:'What is your app’s target market segment?', desc:"Define the specific group you focus on first." },
+  { key:'performance', label:'What are the app’s performance requirements?', desc:"How fast should the app perform?" },
+  { key:'signup', label:'How will users create an account or sign in?', desc:"Will users sign up via email, social media, or use guest mode?" },
+  { key:'morePermissions', label:'What permissions will the app require?', desc:"Specific device features like camera or mic." },
+  { key:'errorStrategy', label:'How will you handle error messages or crashes?', desc:"What strategies will be implemented to manage bugs and crashes?" },
+  { key:'onboardProcess', label:'What is the app’s onboarding process?', desc:"Define how users will be introduced to the app’s features." },
+  { key:'notifyBehavior', label:'How will users interact with notifications?', desc:"Define push notification behavior." },
+  { key:'dataStorage', label:'What is the app’s data storage strategy?', desc:"Where will user data be stored (cloud, local storage)?" },
+  { key:'sharing', label:'How will users share content from the app?', desc:"Can users share content, notes, or achievements?" },
+ { key: 'security', label: "What are the app's security features?", desc: "Encryption, two-factor authentication, etc." },  { key:'integrations', label:'Will your app have any integrations?', desc:"Will the app connect to external services?" },
+  { key:'retention', label:'What is the expected user retention strategy?', desc:"How will you keep users coming back?" },
+  { key:'ads', label:'Will your app include ads?', desc:"Will the app be ad-supported or ad-free?" },
+  { key:'monetization', label:'How will you monetize the app?', desc:"What monetization model will you use?" },
+  { key:'analyticsStrategy', label:'What is the app’s analytics strategy?', desc:"Define the data you need to collect." },
+  { key:'launch', label:'What is the app’s launch strategy?', desc:"Pre-launch and marketing plan." },
+  { key:'sustainability', label:" What is the app's long-term sustainability plan?", desc:"How will the app remain relevant and updated over time?" },
+  { key:'feedback', label:'How will you manage user reviews and feedback?', desc:"How will you respond to user reviews and gather feedback?" },
+  { key:'localization', label:'Will the app have localization?', desc:"Will the app support multiple languages?" },
+  { key:'gamification', label:'Will your app have gamification elements?', desc:"Will it include rewards or progress systems?" }
+];
+
+/* ---------- Render questions ---------- */
+const container = document.getElementById('questionsContainer');
+
+function renderFields(){
+  container.innerHTML = '';
+  questions.forEach((q,i)=>{
+    const div = document.createElement('div');
+    div.className = 'question';
+    div.innerHTML = `
+      <label for="f_${i}">${i+1}. ${q.label}</label>
+      <small>${q.desc}</small>
+      <textarea id="f_${i}" data-key="${q.key}" placeholder="Write your answer here..."></textarea>
+    `;
+    container.appendChild(div);
+  });
+}
+renderFields();
+
+/* ---------- Utilities ---------- */
+function collectAnswers(){
+  const data = {};
+  questions.forEach((q,i)=>{
+    const val = document.getElementById(`f_${i}`).value.trim();
+    data[q.key] = val;
+  });
+  return data;
+}
+function validateAnswers(){
+  let ok = true;
+  questions.forEach((q,i)=>{
+    const el = document.getElementById(`f_${i}`);
+    if(!el.value.trim()){
+      el.style.border = '1px solid #ff6b6b';
+      ok = false;
+    } else {
+      el.style.border = '';
+    }
+  });
+  return ok;
+}
+function fillFormFromData(data){
+  questions.forEach((q,i)=>{
+    const el = document.getElementById(`f_${i}`);
+    el.value = data[q.key] || '';
+    el.style.border = '';
+  });
+}
+
+/* ---------- Edit flow: if URL has ?edit=id, load project ---------- */
+const urlParams = new URLSearchParams(location.search);
+const editId = urlParams.get('edit');
+
+async function loadForEdit(id){
+  try{
+    const p = await idbGet(id);
+    if(p){
+      fillFormFromData(p.payload);
+      document.getElementById('statusMsg').textContent = `Editing project: ${p.payload.name || 'Untitled'}`;
+      // store id on save
+      sessionStorage.setItem('editing_project_id', id);
+      document.getElementById('preview').style.display = 'block';
+      document.getElementById('previewContent').textContent = `Loaded Project: ${p.payload.name || 'Untitled'} — click Save to update.`;
+    } else {
+      document.getElementById('statusMsg').textContent = 'Project not found';
+    }
+  }catch(err){ console.error(err) }
+}
+if(editId){
+  loadForEdit(editId);
+}
+
+/* ---------- Save Handler (create or update) ---------- */
+document.getElementById('saveBtn').addEventListener('click', async ()=>{
+  // validation
+  if(!validateAnswers()){
+    alert('Please answer all fields before saving.');
+    return;
+  }
+  const payload = collectAnswers();
+  const existingId = sessionStorage.getItem('editing_project_id');
+  if(existingId){
+    // update
+    const project = {
+      id: existingId,
+      payload,
+      updatedAt: Date.now(),
+      createdAt: Number(existingId) // we used timestamp-ids for createdAt
+    };
+    try{
+      await idbPut(project);
+      sessionStorage.removeItem('editing_project_id');
+      document.getElementById('statusMsg').textContent = 'Project updated and saved.';
+      // redirect to dashboard
+      location.href = 'dashboard.html';
+    }catch(err){ console.error(err); alert('Save failed'); }
+  } else {
+    // create new - id by timestamp
+    const id = String(Date.now());
+    const project = {
+      id,
+      payload,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    try{
+      await idbAdd(project);
+      document.getElementById('statusMsg').textContent = 'Project saved.';
+      // Redirect to dashboard to view
+      location.href = 'dashboard.html';
+    }catch(err){ console.error(err); alert('Save failed (maybe duplicate)'); }
+  }
+});
+
+/* ---------- Clear form ---------- */
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  if(!confirm('Clear all answers?')) return;
+  renderFields();
+  document.getElementById('statusMsg').textContent = 'Form cleared';
+});
+
+/* ---------- Quick preview live (optional) ---------- */
+container.addEventListener('input', ()=>{
+  const data = collectAnswers();
+  const previewText = `Title: ${data.name || '—'}\nOverview: ${ (data.overview||'—').slice(0,400) }`;
+  document.getElementById('previewContent').textContent = previewText;
+  document.getElementById('preview').style.display = previewText ? 'block' : 'none';
+});
+
+/* ---------- Navigation ---------- */
+document.getElementById('toDashboard').addEventListener('click', ()=> location.href='dashboard.html');
+
+</script>
+</body>
+</html>

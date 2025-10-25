@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Spailã ProjectMind — Dashboard</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg:#071024; --card:#0d1722; --accent:#38bdf8; --muted:#94a3b8; --text:#e6eef8;
+    }
+    *{box-sizing:border-box}
+    body{margin:0; font-family:Inter, Arial; background:linear-gradient(180deg,#041026,#071227); color:var(--text); padding:18px}
+    .wrap{max-width:1100px; margin:0 auto}
+    header{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px}
+    header h1{color:var(--accent); margin:0}
+    .topBtns{display:flex; gap:8px}
+    button{padding:8px 12px; border-radius:8px; border:none; cursor:pointer}
+    .primary{background:var(--accent); color:#04202a; font-weight:700}
+    .muted{color:var(--muted)}
+    /* Carousel */
+    .carousel{
+      display:flex; gap:12px; overflow-x:auto; padding:10px 6px; margin-bottom:18px;
+      scroll-behavior:smooth;
+    }
+    .projectCard{
+      min-width:280px; max-width:320px; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border-radius:12px;
+      padding:14px; box-shadow:0 10px 30px rgba(0,0,0,0.45); position:relative;
+    }
+    .projectCard h3{margin:0 0 8px 0}
+    .projectCard p {margin:0 0 8px 0; color:var(--muted); font-size:14px}
+    .cardActions{display:flex; gap:8px; margin-top:10px}
+    .smallBtn{padding:6px 8px; border-radius:8px; background:#0b1220; color:var(--text); border:1px solid rgba(255,255,255,0.03)}
+    /* list */
+    .list{margin-top:8px}
+    .listRow{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px; border-bottom:1px dashed rgba(255,255,255,0.02)}
+    .truncate{max-width:520px; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical}
+    /* modal */
+    .modal{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:linear-gradient(0deg, rgba(0,0,0,0.6), rgba(0,0,0,0.6))}
+    .modal .box{background:#071227; padding:18px; border-radius:10px; max-width:720px; width:90%}
+    .mutedSmall{color:var(--muted); font-size:13px}
+    @media (max-width:720px){
+      .projectCard{min-width:240px}
+      .truncate{max-width:260px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Spailã ProjectMind — Dashboard</h1>
+      <div class="topBtns">
+        <button class="primary" id="newProject">Create New Project</button>
+        <button id="refreshBtn" class="smallBtn">Refresh</button>
+      </div>
+    </header>
+
+    <section class="cardWrap">
+      <h2 class="muted">Recent Projects</h2>
+      <div id="carousel" class="carousel"></div>
+    </section>
+
+    <section style="margin-top:18px">
+      <h2 class="muted">All Projects</h2>
+      <div id="list" class="list"></div>
+    </section>
+  </div>
+
+  <!-- Modal: full view -->
+  <div id="modal" class="modal">
+    <div class="box">
+      <h3 id="modalTitle"></h3>
+      <p id="modalSlogan" class="mutedSmall"></p>
+      <div id="modalBody" style="margin-top:12px; max-height:60vh; overflow:auto; white-space:pre-wrap"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px">
+        <button id="editBtn" class="smallBtn">Edit</button>
+        <button id="closeModal" class="smallBtn">Close</button>
+        <button id="deleteBtn" class="smallBtn" style="background:#ff6b6b;color:white">Delete</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ---------- IndexedDB wrapper (must match projectmind.html) ---------- */
+const DB_NAME = 'spaila_projectmind_db';
+const DB_STORE = 'projects_v1';
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const db = req.result;
+      if(!db.objectStoreNames.contains(DB_STORE)){
+        const store = db.createObjectStore(DB_STORE, { keyPath: 'id' });
+        store.createIndex('by_name', 'payload.name', { unique: false });
+      }
+    };
+    req.onsuccess = ()=>resolve(req.result);
+    req.onerror = ()=>reject(req.error);
+  });
+}
+async function idbGetAll(){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(DB_STORE,'readonly');
+    const store = tx.objectStore(DB_STORE);
+    const r = store.getAll();
+    r.onsuccess = ()=>res(r.result);
+    r.onerror = ()=>rej(r.error);
+  });
+}
+async function idbDelete(id){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(DB_STORE,'readwrite');
+    const store = tx.objectStore(DB_STORE);
+    const r = store.delete(id);
+    r.onsuccess = ()=>res();
+    r.onerror = ()=>rej(r.error);
+  });
+}
+async function idbGet(id){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(DB_STORE,'readonly');
+    const store = tx.objectStore(DB_STORE);
+    const r = store.get(id);
+    r.onsuccess = ()=>res(r.result);
+    r.onerror = ()=>rej(r.error);
+  });
+}
+
+/* ---------- DOM ---------- */
+const carouselEl = document.getElementById('carousel');
+const listEl = document.getElementById('list');
+const newProjectBtn = document.getElementById('newProject');
+const refreshBtn = document.getElementById('refreshBtn');
+const modal = document.getElementById('modal');
+const modalTitle = document.getElementById('modalTitle');
+const modalSlogan = document.getElementById('modalSlogan');
+const modalBody = document.getElementById('modalBody');
+const closeModal = document.getElementById('closeModal');
+const editBtn = document.getElementById('editBtn');
+const deleteBtn = document.getElementById('deleteBtn');
+
+let currentViewingId = null;
+
+/* ---------- Helpers ---------- */
+function truncateText(text, limit=200){
+  if(!text) return '';
+  if(text.length<=limit) return text;
+  return text.slice(0,limit).trim() + '...';
+}
+function createCard(project){
+  const el = document.createElement('div');
+  el.className = 'projectCard';
+  const name = project.payload.name || 'Untitled';
+  const slogan = project.payload.slogan || '';
+  const overview = project.payload.overview || '';
+  el.innerHTML = `
+    <h3>${name}</h3>
+    <p>${slogan}</p>
+    <p class="muted">${truncateText(overview,140)}</p>
+    <div class="cardActions">
+      <button class="smallBtn" data-action="view" data-id="${project.id}">View</button>
+      <button class="smallBtn" data-action="edit" data-id="${project.id}">Edit</button>
+      <button class="smallBtn" data-action="delete" data-id="${project.id}" style="background:#ff6b6b;color:white">Delete</button>
+    </div>
+  `;
+  return el;
+}
+function createListRow(project){
+  const row = document.createElement('div');
+  row.className = 'listRow';
+  const left = document.createElement('div');
+  left.style.flex='1';
+  left.innerHTML = `<strong>${project.payload.name || 'Untitled'}</strong><div class="muted">${project.payload.slogan || ''}</div>`;
+  const mid = document.createElement('div');
+  mid.className='truncate';
+  mid.textContent = project.payload.overview || '';
+  const actions = document.createElement('div');
+  actions.style.display='flex'; actions.style.gap='8px';
+  actions.innerHTML = `
+    <button class="smallBtn" data-action="view" data-id="${project.id}">View</button>
+    <button class="smallBtn" data-action="edit" data-id="${project.id}">Edit</button>
+    <button class="smallBtn" data-action="delete" data-id="${project.id}" style="background:#ff6b6b;color:white">Delete</button>
+  `;
+  row.appendChild(left); row.appendChild(mid); row.appendChild(actions);
+  return row;
+}
+
+/* ---------- Load and show projects ---------- */
+async function loadProjects(){
+  carouselEl.innerHTML='';
+  listEl.innerHTML='';
+  const items = await idbGetAll();
+  if(!items || items.length===0){
+    carouselEl.innerHTML = '<div class="muted">No projects yet. Click "Create New Project".</div>';
+    listEl.innerHTML = '<div class="muted">No projects saved.</div>';
+    return;
+  }
+  // sort by createdAt descending
+  items.sort((a,b)=> (b.createdAt||0)-(a.createdAt||0));
+
+  items.forEach(p=>{
+    carouselEl.appendChild(createCard(p));
+    listEl.appendChild(createListRow(p));
+  });
+}
+loadProjects();
+
+/* ---------- Delegation for carousel & list actions ---------- */
+document.addEventListener('click', async (e)=>{
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  const action = btn.dataset.action;
+  const id = btn.dataset.id;
+  if(btn.id === 'newProject'){
+    location.href = 'projectmind.html';
+    return;
+  }
+  if(btn === refreshBtn){
+    loadProjects();
+    return;
+  }
+  if(action === 'view'){
+    const data = await idbGet(id);
+    if(data){
+      currentViewingId = id;
+      modalTitle.textContent = data.payload.name || 'Untitled Project';
+      modalSlogan.textContent = data.payload.slogan || '';
+      // build pretty body from payload
+      let text = '';
+      for(const k in data.payload){
+        if(data.payload[k]) text += `${k.replace(/([A-Z])/g,' $1')}: \n${data.payload[k]}\n\n`;
+      }
+      modalBody.textContent = text;
+      modal.style.display = 'flex';
+    }
+  } else if(action === 'edit'){
+    // open planner with ?edit=id
+    location.href = `projectmind.html?edit=${id}`;
+  } else if(action === 'delete'){
+    if(!confirm('Delete this project?')) return;
+    await idbDelete(id);
+    loadProjects();
+  }
+});
+
+/* ---------- modal controls ---------- */
+closeModal.addEventListener('click', ()=> modal.style.display='none');
+deleteBtn.addEventListener('click', async ()=>{
+  if(!currentViewingId) return;
+  if(!confirm('Delete this project?')) return;
+  await idbDelete(currentViewingId);
+  modal.style.display='none';
+  loadProjects();
+});
+editBtn.addEventListener('click', ()=>{
+  if(!currentViewingId) return;
+  location.href = `projectmind.html?edit=${currentViewingId}`;
+});
+
+/* ---------- new project btn ---------- */
+newProjectBtn.addEventListener('click', ()=> location.href='projectmind.html');
+
+</script>
+</body>
+</html>

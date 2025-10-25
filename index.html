@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="shortcut icon" href="icon-192.png" type="image/x-icon">
+  <title>StudyHero</title>
+  
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #000000; /* black background */
+      color: #ffffff; /* light text on black */
+    }
+
+    h1 {
+      color: #0077cc;
+      text-align: center;
+    }
+
+    h2 {
+      color: #005999;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: 20px auto;
+      background: #0b0b0b; /* darker card on black */
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(31,81,255,0.08);
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 12px;
+      margin-bottom: 10px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    button {
+      width: 48%;
+      padding: 10px;
+      font-size: 16px;
+      border: none;
+      border-radius: 8px;
+      margin: 5px 1%;
+      cursor: pointer;
+      background-color: #0077cc;
+      color: white;
+      transition: background 0.2s ease-in-out;
+    }
+
+    button:hover {
+      background-color: #005fa3;
+    }
+
+    #resultBox, #calcResult {
+      background: #f9f9f9;
+      padding: 15px;
+      margin-top: 10px;
+      border-radius: 8px;
+      border: 1px solid #ddd;
+    }
+
+    .result-title {
+      font-weight: bold;
+      margin-bottom: 5px;
+    }
+
+    .error {
+      color: red;
+      font-style: italic;
+    }
+  </style>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <header class="top-nav" style="text-align:center; margin: 24px 0;">
+    <a href="dashboard.html" class="nav-button" aria-label="Open Dashboard">Dashboard</a>
+    <a href="projectmind.html" class="nav-button" aria-label="Open Project Mind">Project Mind</a>
+  </header>
+
+  <script src="script.js"></script>
+</body>
+</html>

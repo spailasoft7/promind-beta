@@ -1,0 +1,33 @@
+body {
+  font-family: Arial, sans-serif;
+  background-color: #000000; /* black background */
+  color: #ffffff;
+  text-align: center;
+  padding: 2rem;
+}
+
+/* Navigation buttons linking to the other HTML pages */
+.nav-button {
+  display: inline-block;
+  background: #000000; /* black button fill */
+  color: #ffffff;
+  padding: 12px 20px;
+  margin: 0 8px;
+  border-radius: 10px;
+  border: 2px solid #1F51FF; /* requested blue border */
+  box-shadow: 0 8px 20px rgba(31,81,255,0.22);
+  text-decoration: none;
+  font-weight: 600;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.nav-button:hover,
+.nav-button:focus {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(31,81,255,0.30);
+  outline: none;
+}
+
+.nav-button:active {
+  transform: translateY(0);
+}
